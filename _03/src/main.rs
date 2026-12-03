@@ -1,40 +1,55 @@
-use std::io::{stdin,read_to_string};
+use std::io::stdin;
 
-fn solve(sc:String) -> usize {
-    let sc:Vec<_> = sc.lines().map(str::as_bytes).collect();
+fn solve<I>(sc:I) -> (usize,usize)
+    where
+        I: Iterator<Item = String>,
+{
+    let sc:Vec<_> = sc.enumerate()
+        .map(|(r,s)| s.bytes().enumerate()
+            .filter_map(move |(c,b)| (b == b'#').then(|| (r as i16,c as i16)))
+            .collect::<Vec<_>>())
+        .flatten().collect();
+    let it = (1..sc.len()).flat_map(|j| (0..j).map(move |i| (i,j)));
     let mut n1 = 0;
-    for q in 1..sc.len() {
-        let a = &sc[q];
-        let it = (1..a.len()).filter(|&j| a[j] == b'#')
-            .flat_map(|j| (0..j).filter(|&i| a[i] == b'#').map(move |i| (i,j)));
-        for (i,j) in it {
-            if q.checked_sub(j-i).is_some_and(|p| sc[p][i] == b'#' && sc[p][j] == b'#') {
-                n1 += 1;
-            }
+    let mut n2 = 0;
+    for (i,j) in it {
+        let ((a,b),(c,d)) = (sc[i],sc[j]);
+        let (dr,dc) = (c - a,d - b);
+        if dc > 0 && sc.binary_search(&(c + dc,d - dr)).is_ok()
+            && sc.binary_search(&(a + dc,b - dr)).is_ok() {
+            if dr == 0 { n1 += 1; }
+            n2 += 1;
         }
     }
-    n1
+    (n1,n2)
 }
 
 fn main() {
-    let sc = read_to_string(stdin()).unwrap();
-    /*
-    let sc = "#...#
-.....
-.....
-.....
-#...#";
-    let sc = "#...#
-.....
-..#.#
-.....
-#.#.#";
-    let sc = "#####
-#####
-#####
-#####
-#####";*/
-    //let sc = sc.lines().map(|s| s.as_bytes().to_vec());
-    let n1 = solve(sc);
-    println!("{n1}");
+    let sc = stdin().lines().map(Result::unwrap);
+    let (n1,n2) = solve(sc);
+    println!("PART1: {n1}");
+    println!("PART2: {n2}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn _1() {
+        let sc = "#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#";
+        let sc = "#.###
+.##.#
+##.##
+.#.#.
+.##.#";
+        let sc = sc.lines().map(str::to_string);
+        let (n1,n2) = solve(sc);
+    }
 }
