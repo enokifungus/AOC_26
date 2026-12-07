@@ -1,7 +1,9 @@
 use std::io::stdin;
 use std::collections::HashMap;
+use num_complex::Complex;
 
 fn main() {
+    /*
     let sc = "7-8
 6-9,8
 1-4,6
@@ -10,8 +12,12 @@ fn main() {
 3-1
 8-3";
     let sc = sc.lines().map(str::to_string);
-    let cp = (56 - 47,35 - 30);
+    */
+    let s1 = Complex::new(47,30);
+    let s2 = Complex::new(29,59);
+    let kv = 2026;
     let sc = stdin().lines().map(Result::unwrap);
+
     let mut nd:HashMap<i16,Vec<i16>> = HashMap::new();
     for s in sc {
         let (a,b) = s.split_once('-').unwrap();
@@ -52,31 +58,17 @@ fn main() {
         mp.push(v);
     }
     println!("PART1: {}",mp[w/2][w/2]);
-    let indices = |x| (1..w).flat_map(|j| (0..w).map(move |i| (i,j))).find(|(r,c)| mp[*r][*c] == x)
-        .map(|(r,c)| (r as i32,c as i32)).unwrap();
-    let (a,b) = indices(1);
-    let (c,d) = indices(3);
-    let (e,f) = indices(2026);
-    println!("{a} {b}, {c} {d}, {e} {f}");
-    let (fl,rt) = 'A: {
-        let (mut x,mut y) = (c - a,d - b);
-        for rt in 0..3 {
-            if (x,y) == cp { break 'A Some((false,rt)); }
-            (x,y) = (y,-x);
-        }
-        y = -y;
-        for rt in 0..3 {
-            if (x,y) == cp { break 'A Some((true,rt)); }
-            (x,y) = (y,-x);
-        }
-        None
-    }.unwrap();
-    println!("{fl} {rt}");
-    let (mut x,mut y) = (e - w as i32/2,f - w as i32/2);
-    if fl { y = -y; }
-    for _ in 0..rt {
-        (x,y) = (y,-x);
-    }
-    let n2 = format!("{},{}",x + w as i32/2,y + w as i32/2);
-    println!("PART2: {n2}");
+
+    let to_complex = |x| (1..w).flat_map(|j| (0..w).map(move |i| (i,j))).find(|(r,c)| mp[*r][*c] == x)
+        .map(|(r,c)| Complex::new(c as i32,r as i32)).unwrap();
+    let a = s2 - s1;
+    let p = to_complex(1);
+    let q = to_complex(2) - p;
+    let r = to_complex(kv) - p;
+    let n2 = s1 + (0..4).map(|k| Complex::I.powi(k)).filter_map(|m|
+        if q * m == a { Some(r * m) }
+        else if q.conj() * m == a { Some(r.conj() * m) }
+        else { None })
+        .next().unwrap();
+    println!("PART2: {},{}",n2.re,n2.im);
 }
