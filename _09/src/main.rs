@@ -84,6 +84,44 @@ fn print_board(sc:&Vec<Vec<u8>>) {
     for a in sc { println!("{}",String::from_utf8(a.to_vec()).unwrap()); }
 }
 
+fn complete_board(sc:&mut Vec<Vec<u8>>, op:&Vec<(usize,usize)>, i:usize) -> bool {
+    if i == op.len() { return true; }
+    let (r,c) = op[i];
+    for &b in b"JLF7-|" {
+        let n = get_trace(sc,r,c,-1,0);
+        let e = get_trace(sc,r,c,0,1);
+        let s = get_trace(sc,r,c,1,0);
+        let w = get_trace(sc,r,c,0,-1);
+        let f = match b {
+            b'J' =>
+                b"LF-.".contains(&w) && b"7F|.".contains(&n)
+                && !b"7J-".contains(&e) && !b"LJ|".contains(&s),
+            b'L' =>
+                !b"LF-".contains(&w) && b"7F|.".contains(&n)
+                && b"7J-.".contains(&e) && !b"LJ|".contains(&s),
+            b'F' =>
+                !b"LF-".contains(&w) && !b"7F|".contains(&n)
+                && b"7J-.".contains(&e) && b"LJ|.".contains(&s),
+            b'7' =>
+                b"LF-.".contains(&w) && !b"7F|".contains(&n)
+                && !b"7J-".contains(&e) && b"LJ|.".contains(&s),
+            b'-' =>
+                b"LF-.".contains(&w) && !b"7F".contains(&n)
+                && b"7J-.".contains(&e) && !b"LJ|".contains(&s),
+            b'|' =>
+                !b"LF-".contains(&w) && b"7F|.".contains(&n)
+                && !b"7J-".contains(&e) && b"LJ|.".contains(&s),
+            _ => panic!()
+        };
+        if f {
+            sc[r][c] = b;
+            if complete_board(sc,op,i + 1) { return true; }
+        }
+    }
+    sc[r][c] = b'.';
+    false
+}
+
 fn main() {
     let sc = stdin().lines().map(Result::unwrap);
     let mut sc:Vec<Vec<_>> = sc.map(|s| s.as_bytes().to_vec()).collect();
@@ -109,7 +147,7 @@ F..JF-.F7|
 |||F...JLJ
 ||||..---7
 LJLJL----J";
-        let mut sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
+        let sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
         let tm = Timer::new();
         assert_eq!(tm.ms(&sc),1853455);
     }
@@ -130,5 +168,30 @@ L...#...-.
         fill_board(&mut sc);
         let tm = Timer::new();
         assert_eq!(tm.ms(&sc),1853455);
+    }
+
+    #[test]
+    fn _3() {
+        let sc = "..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........";
+        let mut sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
+        fill_board(&mut sc);
+        let op:Vec<_> = (0..sc.len()).flat_map(|r| (0..sc[r].len()).map(move|c| (r,c)))
+            .filter(|(r,c)| sc[*r][*c] == b'.').collect();
+        println!("{op:?}");
+        if !complete_board(&mut sc,&op,0) {
+            assert!(false);
+        }
+        print_board(&sc);
+        let tm = Timer::new();
+        assert_eq!(tm.ms(&sc),2663193);
     }
 }
