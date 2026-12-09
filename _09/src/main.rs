@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::stdin;
 
 struct Timer {
     tr: HashMap<u8,usize>
@@ -28,26 +29,68 @@ fn get_trace(sc:&Vec<Vec<u8>>, r:usize, c:usize, dr:isize, dc:isize) -> u8 {
     if let Some(i) = r.checked_add_signed(dr) {
         if let Some(a) = sc.get(i) {
             if let Some(j) = c.checked_add_signed(dc) {
-                if let Some(x) = a.get(j) { return x; }
+                if let Some(x) = a.get(j) { return *x; }
             }
         }
     }
     b'#'
 }
 
+fn neighbor(b:u8, c:&[u8;3]) -> i32 {
+    if b == b'.' { 1 }
+    else if c.contains(&b) { 2 }
+    else { 0 }
+}
+
+fn fill_board(sc:&mut Vec<Vec<u8>>) {
+    let mut f = true;
+    while f {
+        f = false;
+        for r in 0..sc.len() {
+            for c in 0..sc[r].len() {
+                if sc[r][c] == b'.' {
+                    let g = neighbor(get_trace(&sc,r,c,-1,0),&b"7F|")
+                        + neighbor(get_trace(&sc,r,c,0,1),&b"J7-") * 4
+                        + neighbor(get_trace(&sc,r,c,1,0),&b"JL|") * 16
+                        + neighbor(get_trace(&sc,r,c,0,-1),&b"FL-") * 64;
+                    let go = {
+                        let h = g&0b_10_10_10_10;
+                        if h.count_ones() == 2 { Some(h) }
+                        else {
+                            let h = h | ((g & 0b_01_01_01_01) << 1);
+                            if h.count_ones() == 2 { Some(h) }
+                            else { None }
+                        }
+                    };
+                    if let Some(g) = go {
+                        f = true;
+                        sc[r][c] = match g {
+                            0b_00_00_10_10 => b'L',
+                            0b_00_10_00_10 => b'|',
+                            0b_10_00_00_10 => b'J',
+                            0b_00_10_10_00 => b'F',
+                            0b_10_00_10_00 => b'-',
+                            0b_10_10_00_00 => b'7',
+                            _ => panic!()
+                        };
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn print_board(sc:&Vec<Vec<u8>>) {
+    for a in sc { println!("{}",String::from_utf8(a.to_vec()).unwrap()); }
+}
+
 fn main() {
-    let sc = "..........
-.|.F..|...
-..|....-..
-...L.F-..J
-L...#...-.
-.....-...|
-..7#L..|..
-|.........
-..||..-.-.
-..........";
-    let mut sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
-    println!("{sc:?}");
+    let sc = stdin().lines().map(Result::unwrap);
+    let mut sc:Vec<Vec<_>> = sc.map(|s| s.as_bytes().to_vec()).collect();
+    fill_board(&mut sc);
+    let tm = Timer::new();
+    let n1 = tm.ms(&sc);
+    println!("PART1: {n1}");
 }
 
 #[cfg(test)]
@@ -67,6 +110,24 @@ F..JF-.F7|
 ||||..---7
 LJLJL----J";
         let mut sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
+        let tm = Timer::new();
+        assert_eq!(tm.ms(&sc),1853455);
+    }
+
+    #[test]
+    fn _2() {
+        let sc = "..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........";
+        let mut sc:Vec<Vec<_>> = sc.lines().map(|s| s.as_bytes().to_vec()).collect();
+        fill_board(&mut sc);
         let tm = Timer::new();
         assert_eq!(tm.ms(&sc),1853455);
     }
