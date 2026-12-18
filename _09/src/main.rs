@@ -1,131 +1,174 @@
-use std::collections::{HashMap,HashSet};
 use std::io::stdin;
 
-struct Timer {
-    tr: HashMap<u8,usize>
+struct Board {
+    ar:Vec<Vec<u8>>,
+    wd:usize,
 }
 
-impl Timer {
-    fn new() -> Self {
-        let tk = b"|-F7LJ.#";
-        let tv = [2,3,5,7,11,13,0,0];
-        Timer {
-            tr: (0..tk.len()).map(|i| (tk[i],tv[i])).collect()
+impl Board {
+    const BK:[&[u8];4] = [b"LJ-#",b"LF|#",b"F7-#",b"7J|#"];
+    const CN:[&[u8];4] = [b"7F|",b"7J-",b"LJ|",b"FL-"];
+
+    fn form_piece(d1:u8, d2:u8) -> u8 {
+        match (d1,d2) {
+            (0,3)|(1,2) => b'7',
+            _ => panic!()
         }
     }
 
-    fn ms(&self, sc:&Vec<Vec<u8>>) -> usize {
-        let mut x = 0;
-        for r in 1..sc.len()-1 {
-            for c in 1..sc.len()-1 {
-                x += (r + 1000*(c - 1)) * self.tr[&sc[r][c]];
+    fn new(sc:impl Iterator<Item=String>) -> Self {
+        let mut ar:Vec<_> = sc
+            .map(|s| { let mut a = s.as_bytes().to_vec(); a.insert(0,b'#'); a.push(b'#'); a }).collect();
+        let v:Vec<_> = (0..ar.len()+2).map(|_| b'#').collect();
+        ar.insert(0,v.clone());
+        ar.push(v);
+        let wd = ar.len();
+        Self { ar,wd }
+    }
+
+    fn print(&self) {
+        for i in 1..self.wd-1 {
+            println!("{}",String::from_utf8(self.ar[i][1..self.wd-1].to_vec()).unwrap());
+        }
+    }
+
+    fn time(&self) -> usize {
+        (1..self.wd-1).flat_map(|r| (1..self.wd-1).map(move |c| (r,c)))
+            .map(|(r,c)| match self.ar[r][c] {
+                b'|' => 2,
+                b'-' => 3,
+                b'F' => 5,
+                b'7' => 7,
+                b'L' => 11,
+                b'J' => 13,
+                _ => 0
+            } * (r + (c - 1)*1000)).sum::<usize>()
+    }
+
+    fn neighbor(&self, r:usize, c:usize, d:usize) -> (u8,usize,usize) {
+        let (r1,c1) = match d {
+            0 => (r.checked_add_signed(-1).unwrap(), c),
+            3 => (r, c.checked_add_signed(-1).unwrap()),
+            1 => (r, c + 1),
+            2 => (r + 1, c),
+            _ => panic!()
+        };
+        (self.ar[r1][c1],r1,c1)
+    }
+
+    fn fill_partial(&mut self) -> usize {
+        let mut oc:Vec<_> = (1..self.wd-1).flat_map(|r| (1..self.wd-1).map(move |c| (r,c)))
+            .filter(|(r,c)| self.ar[*r][*c] == b'.').collect();
+        loop {
+            let mut v = Vec::new();
+            oc.retain(|&(r,c)| {
+                let p = (0..4)
+                    .map(|i| (8 >> i) * (Board::BK[i].contains(&self.neighbor(r,c,i).0) as u8)).sum::<u8>();
+                let q = (0..4)
+                    .map(|i| (8 >> i) * (Board::CN[i].contains(&self.neighbor(r,c,i).0) as u8)).sum::<u8>();
+                match q {
+                    0b1100 => v.push((r,c,b'L')),
+                    0b0110 => v.push((r,c,b'F')),
+                    0b0011 => v.push((r,c,b'7')),
+                    0b1001 => v.push((r,c,b'J')),
+                    0b1010 => v.push((r,c,b'|')),
+                    0b0101 => v.push((r,c,b'-')),
+                    _ => {
+                        match p {
+                            0b1100 => v.push((r,c,b'7')),
+                            0b0110 => v.push((r,c,b'J')),
+                            0b0011 => v.push((r,c,b'L')),
+                            0b1001 => v.push((r,c,b'F')),
+                            0b1010 => v.push((r,c,b'-')),
+                            0b0101 => v.push((r,c,b'|')),
+                            _ => {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                false
+            });
+            if v.is_empty() { break; }
+            for (r,c,b) in v { self.ar[r][c] = b; }
+        }
+        oc.len()
+    }
+
+    fn fill(&mut self, mut ct:usize) {
+        let mut r = 1;
+        let mut c = self.ar[1].iter().position(|x| *x == b'F').unwrap();
+        let mut b = b'F';
+        let mut d = 0;
+        let mut st = Vec::new();
+        loop {
+            loop {
+                d = match (d,b) {
+                    (0,b'7') => 3,
+                    (0,b'|') => 0,
+                    (0,b'F') => 1,
+                    _ => panic!()
+                };
+                (b,r,c) = self.neighbor(r,c,d);
+                if b == b'.' { st.push((r,c,d,(d + 3)%4,3)); ct -= 1; break; }
+            }
+            loop {
+                let (r1,c1,d1,d2,k) = st.pop().expect("Solution Not Found");
+                if k == 0 { self.ar[r1][c1] = b'.'; ct += 1; continue; }
+                st.push((r1,c1,d1,(d2 + 1)%4,k - 1));
+                (b,r,c) = self.neighbor(r1,c1,d2);
+                if b == b'.' {
+                    self.ar[r1][c1] = Board::form_piece(d1,d2);
+                    st.push((r,c,d2,(d2 + 3)%4,3));
+                } else if Board::CN[d2].contains(&b) {
+                    self.ar[r1][c1] = Board::form_piece(d1,d2);
+                    if ct == 0 { return; }
+                    d = d2;
+                    break;
+                }
             }
         }
-        x
     }
-}
-
-fn board_print(sc:&Vec<Vec<u8>>) {
-    for a in sc {
-        println!("{}",String::from_utf8(a.clone()).unwrap());
-    }
-}
-
-fn board_complete(sc:&Vec<Vec<u8>>, lv:&mut HashSet<(usize,usize)>, r:usize, c:usize, d:i32) -> bool {
-    if !lv.remove(&(r,c)) { return lv.is_empty(); }
-    let f = match (sc[r][c],d) {
-        (b'.',0) =>
-                b"LF-.".contains(&sc[r][c - 1]) && board_complete(sc,lv,r,c - 1,3)
-                || b"7F|.".contains(&sc[r - 1][c]) && board_complete(sc,lv,r - 1,c,0)
-                || b"7J-.".contains(&sc[r][c + 1]) && board_complete(sc,lv,r,c + 1,1),
-        (b'7',0) => board_complete(sc,lv,r,c - 1,3),
-        (b'|',0) => board_complete(sc,lv,r - 1,c,0),
-        (b'F',0) => board_complete(sc,lv,r,c + 1,1),
-
-        (b'.',1) =>
-                b"7F|.".contains(&sc[r - 1][c]) && board_complete(sc,lv,r - 1,c,0)
-                || b"7J-.".contains(&sc[r][c + 1]) && board_complete(sc,lv,r,c + 1,1)
-                || b"LJ|.".contains(&sc[r + 1][c]) && board_complete(sc,lv,r + 1,c,2),
-        (b'7',1) => board_complete(sc,lv,r + 1,c,2),
-        (b'-',1) => board_complete(sc,lv,r,c + 1,1),
-        (b'J',1) => board_complete(sc,lv,r - 1,c,0),
-
-        (b'.',2) =>
-                b"LF-.".contains(&sc[r][c - 1]) && board_complete(sc,lv,r,c - 1,3)
-                || b"JL|.".contains(&sc[r + 1][c]) && board_complete(sc,lv,r + 1,c,2)
-                || b"7J-.".contains(&sc[r][c + 1]) && board_complete(sc,lv,r,c + 1,1),
-        (b'J',2) => board_complete(sc,lv,r,c - 1,3),
-        (b'|',2) => board_complete(sc,lv,r + 1,c,2),
-        (b'L',2) => board_complete(sc,lv,r,c + 1,1),
-
-        (b'.',3) =>
-                b"7F|.".contains(&sc[r - 1][c]) && board_complete(sc,lv,r - 1,c,0)
-                || b"FL-.".contains(&sc[r][c - 1]) && board_complete(sc,lv,r,c - 1,3)
-                || b"LJ|.".contains(&sc[r + 1][c]) && board_complete(sc,lv,r + 1,c,2),
-        (b'L',3) => board_complete(sc,lv,r - 1,c,0),
-        (b'-',3) => board_complete(sc,lv,r,c - 1,3),
-        (b'F',3) => board_complete(sc,lv,r + 1,c,2),
-        _ => panic!()
-    };
-    if f { true }
-    else { lv.insert((r,c)); false }
 }
 
 fn main() {
-    let timer = Timer::new();
     let sc = stdin().lines().map(Result::unwrap);
-    let mut sc:Vec<Vec<_>> = sc.map(|s| s.as_bytes().to_vec()).collect();
-    for i in sc.iter_mut() { i.insert(0,b'#'); i.push(b'#'); }
-    let v:Vec<_> = (0..sc.len()+2).map(|_| b'#').collect();
-    sc.insert(0,v.clone());
-    sc.push(v);
-    let mut oc:Vec<_> = (0..sc.len()).flat_map(|r| (0..sc.len()).map(move |c| (r,c)))
-        .filter(|(r,c)| sc[*r][*c] == b'.').collect();
-    let mut lv:HashSet<_> = (0..sc.len()).flat_map(|r| (0..sc.len()).map(move |c| (r,c)))
-        .filter(|(r,c)| sc[*r][*c] != b'#').collect();
-    //board_print(&sc);
-    loop {
-        let j = oc.len();
-        oc.retain(|&(r,c)| {
-            let i = 8 * (b"JL-#".contains(&sc[r - 1][c]) as u8)
-                + 4 * (b"FL|#".contains(&sc[r][c + 1]) as u8)
-                + 2 * (b"F7-#".contains(&sc[r + 1][c]) as u8)
-                + (b"J7|#".contains(&sc[r][c - 1]) as u8);
-            let mut x = match i {
-                0b1100 => Some(b'7'),
-                0b0110 => Some(b'J'),
-                0b0011 => Some(b'L'),
-                0b1001 => Some(b'F'),
-                0b1010 => Some(b'-'),
-                0b0101 => Some(b'|'),
-                _ => None
-            };
-            if x.is_none() {
-                let i = 8 * (b"7F|".contains(&sc[r - 1][c]) as u8)
-                    + 4 * (b"7J-".contains(&sc[r][c + 1]) as u8)
-                    + 2 * (b"JL|".contains(&sc[r + 1][c]) as u8)
-                    + (b"FL-".contains(&sc[r][c - 1]) as u8);
-                x = match i {
-                    0b1100 => Some(b'L'),
-                    0b0110 => Some(b'F'),
-                    0b0011 => Some(b'7'),
-                    0b1001 => Some(b'J'),
-                    0b1010 => Some(b'|'),
-                    0b0101 => Some(b'-'),
-                    _ => None
-                };
-            }
-            if let Some(y) = x {
-                sc[r][c] = y;
-                false
-            } else { true }
-        });
-        if j == oc.len() { break; }
+    let mut bd = Board::new(sc);
+    let ok = bd.fill_partial();
+    bd.print();
+    //bd.fill(ok);
+    println!("{}",bd.time());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn _1() {
+        let sc = "F-7
+|#|
+L-J";
+        let sc = sc.lines().map(str::to_string);
+        let mut bd = Board::new(sc);
+        assert_eq!(bd.time(),50104);
     }
-    let mut c = sc[1].iter().position(|b| *b == b'F').unwrap();
-    let f = board_complete(&sc,&mut lv,1,c,0);
-    assert!(f);
-    println!(""); board_print(&sc);
-    let n1 = timer.ms(&sc);
-    println!("{n1}");
+
+    #[test]
+    fn _2() {
+        let sc = "..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........";
+        let sc = sc.lines().map(str::to_string);
+        let mut bd = Board::new(sc);
+        bd.fill_partial();
+        assert_eq!(bd.time(),1853455);
+    }
 }
